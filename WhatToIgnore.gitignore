@@ -1,0 +1,5 @@
+venv/
+chroma.sqlite3
+cb7d2567-3a0f-4275-*/
+__pycache__/
+.env
