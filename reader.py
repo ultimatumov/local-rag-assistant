@@ -122,7 +122,7 @@ def condense_question(history, current_input):
     ]
 
     payload_for_condensing = { 
-        "model": "llama3",
+        "model": "qwen2.5:14b",
         "messages": messages, # Передаем как чат
         "stream": False,
         "options": {
@@ -177,8 +177,8 @@ while True:
         f"Assistant:"
     )
 
-    payload_for_llama3 = {  # ну это понятно, что мы отправляем на сервер
-        "model": "llama3",
+    payload_for_llm = {  # ну это понятно, что мы отправляем на сервер
+        "model": "qwen2.5:14b",
         "prompt": full_prompt,
         "system": "Ты — русский помощник. Отвечай только на русском языке, опираясь на контекст книги и историю чата.",
         "stream": False, # строчить по букве - нет, ждем полный ответ
@@ -190,8 +190,8 @@ while True:
     }
 
     try:
-        print("⌛ Ллама думает...") 
-        response = requests.post(url, json=payload_for_llama3, timeout=120) # ответ = риквестс.послать(адрес, джейсон=(см. словарь payload_for_llama3), таймаут 120 секунд) 
+        print("⌛ Языковая модель думает...") 
+        response = requests.post(url, json=payload_for_llm, timeout=120) # ответ = риквестс.послать(адрес, джейсон=(см. словарь payload_for_llm), таймаут 120 секунд) 
         
         if response.status_code == 200:
             answer = response.json()['response']
