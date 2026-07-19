@@ -11,35 +11,38 @@ chat_history = [] # история чата т.е. сообщения мои + �
 
 
 url = "http://localhost:11434/api/generate" # потом пригодится
-def get_embedding(text):
-    url_embedding = "http://localhost:11434/api/embeddings"
-    payload_embedding = {
-        "model": "nomic-embed-text",
-        "prompt": text
-    }
-    try:
-        response = requests.post(url_embedding, json=payload_embedding, timeout=120)
-        
-        # Если Ollama ответила не 200, мы это УВИДИМ
-        if response.status_code != 200:
-            print(f"❌ Ошибка Ollama: {response.status_code} - {response.text}")
-            return None
-            
-        data = response.json()
-        
-        # ПРОВЕРКА: В разных версиях Ollama ключ может быть 'embedding' или 'embeddings'
-        if 'embedding' in data:
-            return data['embedding']
-        elif 'embeddings' in data: # Некоторые версии возвращают список списков
-            return data['embeddings'][0]
-        else:
-            print(f"❓ Ollama прислала странный JSON: {data.keys()}")
-            return None
-
-    except Exception as e:
-        print(f"❌ Ошибка связи: {e}")
-        return None
+def get_embeddings_batch(texts, batch_size=32):
+    """Получаем эмбеддинги батчами"""
+    url = "http://localhost:11434/api/embed"
     
+    all_embeddings = []
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i:i + batch_size]
+        
+        payload = {
+            "model": "nomic-embed-text",
+            "input": batch  # ← список строк, не одна!
+        }
+        
+        response = requests.post(url, json=payload, timeout=120)
+        data = response.json()   
+        # Ответ: {"embeddings": [[...], [...], ...]}
+        all_embeddings.extend(data["embeddings"])
+        
+        print(f"✅ Батч {i//batch_size + 1}/{(len(texts)-1)//batch_size + 1} готов")
+    
+    return all_embeddings
+
+
+def get_embedding(text):
+    """Эмбеддинг для ОДНОЙ строки. Обёртка над Ollama /api/embed."""
+    url = "http://localhost:11434/api/embed"
+    payload = {"model": "nomic-embed-text", "input": text}
+    response = requests.post(url, json=payload, timeout=120)
+    response.raise_for_status()
+    data = response.json()
+    return data["embeddings"][0]
+
 
 if collection.count() > 0:
     print(f"⚠️ ВНИМАНИЕ: Коллекция уже содержит {collection.count()} документов. Это может привести к дублированию данных при добавлении новых фрагментов.")
@@ -78,20 +81,19 @@ else:
     if len(all_embeddings) > 0:
         print(f"DEBUG: Тип первого эмбеддинга: {type(all_embeddings[0])}")
         print(f"DEBUG: Первый эмбеддинг (кусочек): {str(all_embeddings[0])[:100]}")
+    print(f"DEBUG: Найдено документов: {len(all_documents)}")
+    print(f"DEBUG: Найдено эмбеддингов: {len(all_embeddings)}")
+
+    # Сначала проверяем, что списки не пустые, и только потом пишем в базу.
+    if len(all_documents) == 0:
+        print("!!! КРИТИЧЕСКАЯ ОШИБКА: Списки пустые. Цикл прошел вхолостую.")
+        exit() # Останавливаем программу, чтобы не ловить IndexError
+
     collection.add(
         documents=all_documents,
         embeddings=all_embeddings,
         ids=all_ids
     )
-
-
-
-    print(f"DEBUG: Найдено документов: {len(all_documents)}")
-    print(f"DEBUG: Найдено эмбеддингов: {len(all_embeddings)}")
-
-    if len(all_documents) == 0:
-        print("!!! КРИТИЧЕСКАЯ ОШИБКА: Списки пустые. Цикл прошел вхолостую.")
-        exit() # Останавливаем программу, чтобы не ловить IndexError
 
 
 
@@ -122,7 +124,7 @@ def condense_question(history, current_input):
     ]
 
     payload_for_condensing = { 
-        "model": "qwen2.5:14b",
+        "model": "gemma2:9b",
         "messages": messages, # Передаем как чат
         "stream": False,
         "options": {
@@ -178,12 +180,12 @@ while True:
     )
 
     payload_for_llm = {  # ну это понятно, что мы отправляем на сервер
-        "model": "qwen2.5:14b",
+        "model": "gemma2:9b",
         "prompt": full_prompt,
         "system": "Ты — русский помощник. Отвечай только на русском языке, опираясь на контекст книги и историю чата.",
         "stream": False, # строчить по букве - нет, ждем полный ответ
         "options": {
-            "num_ctx": 8192, # поставьте здесь 99999999 😂😂😂 вот умора правда??
+            "num_ctx": 8192, 
             "num_predict": 1024,
             "temperature": 0.1 # чтоб меньше фигнёй страдала
         }
